@@ -29,9 +29,11 @@ def send_notification(webhook_url: str, mission: Mission, role_id: str,
     if not role_id.isdigit():
         log.error("Notifications enabled but UV role ID is invalid")
         return False
-    payload = {"content":f"<@&{role_id}>\\n**A NEW MISSION HAS EMERGED**",
-        "embeds":[mission_embed(mission)],
-        "allowed_mentions":{"parse":[],"roles":[role_id]}}
+    payload = {
+        "content": f"<@&{role_id}>\n**A NEW MISSION HAS EMERGED**",
+        "embeds": [mission_embed(mission)],
+        "allowed_mentions": {"parse": [], "roles": [role_id]},
+    }
     for attempt in range(max_rate_limit_retries + 1):
         try:
             response = requests.post(webhook_url, json=payload, timeout=timeout)
