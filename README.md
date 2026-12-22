@@ -2,119 +2,52 @@
 
 ### Global Discord Quests & Rewards Monitoring System
 
-**VOLTRIX ORBS RADAR** is an automated monitoring project designed to discover, track, verify, and report Discord Quests, Orbs opportunities, and other reward-based campaigns.
+VOLTRIX ORBS RADAR monitors Discord Quest opportunities and is designed to announce newly discovered, currently active campaigns. It is an independent project, not an official Discord product.
 
-> **Project Status:** Under Development  
-> **Version:** 1.0.0  
-> **Monitoring Frequency:** Every 15 minutes  
-> **Notification Language:** English
+Project status: Under Development  
+Notification language: English  
+Monitoring frequency: Every 15 minutes  
+Delivery: Discord webhook (hard-disabled in the hosted workflow)
 
-## Overview
+## Notification policy
 
-The system collects mission information from compatible public data sources, identifies regional availability, detects changes, and delivers structured notifications through Discord Webhooks.
+- Announce new mission IDs only. Metadata changes never create a notification.
+- Never announce expired, not-yet-started, or date-unverified campaigns.
+- Make one delivery attempt per mission ID. Existing IDs from legacy state are treated as seen; the old backlog is never replayed.
+- Revalidate start and expiry timestamps immediately before any send.
+- Mention only the configured @UV role (1580414828269543486) using an explicit allowed_mentions allowlist.
+- Make the mission title a direct link to https://discord.com/quests/<quest_id>.
+- Display country names only when valid country codes are supplied. INCLUDE and EXCLUDE markers are ignored. Unknown availability is never inferred to be global.
+- No update, expiration, completion, or periodic repost notifications.
 
-## Current Implementation
+## Safety defaults
 
-- Read-only integration with the documented DiscordQuest.com public API.
-- Quest and region metadata normalization.
-- Conservative regional classification (`GLOBAL`, `REGIONAL`, `MULTI-REGION`, `UNKNOWN`).
-- Mission discovery and change detection.
-- Discord webhook embeds.
-- Persistent JSON state on a dedicated `radar-state` branch.
-- Scheduled GitHub Actions execution every 15 minutes.
-- No Discord user tokens or private Discord endpoints.
+Discord delivery is hard-locked OFF in the hosted workflow. The scheduled workflow does not receive the webhook secret and cannot post to Discord.
 
-## Regional Availability
+Do not unlock delivery until written redistribution permission is obtained, or the source is replaced with one whose terms allow redistribution. Only then create a fresh webhook and deliberately enable delivery. Never reuse a webhook URL shared in chat or revoked. Never commit webhook URLs or tokens.
 
-- **GLOBAL:** The source explicitly reports worldwide availability.
-- **MULTI-REGION:** Multiple eligible country codes are reported.
-- **REGIONAL:** A restricted country list is reported.
-- **UNKNOWN:** Availability could not be established.
+## Source-use restriction
 
-Country codes are shown as supplied by the source. Missing country data is never interpreted as global availability.
+The current adapter uses the documented read-only API from DiscordQuest.com. Its documentation describes the quests endpoint as including active and archived quests and asks clients to cache data and avoid excessive polling.
 
-## Data Source
+Public redistribution of this source content must remain disabled unless written permission is obtained or a different source with compatible terms is selected. The DiscordQuest Terms of Use restrict copying, publishing, transmitting and distributing site content without prior written permission. DiscordQuest.com is an independent third-party tracker, not Discord Inc.
 
-The initial adapter uses the public read-only API documented by [DiscordQuest.com](https://www.discordquest.com/document/):
+## Data quality and delivery safety
 
-- `https://api.discordquest.com/api/quests`
-- `https://api.discordquest.com/api/regions`
+- Both starts_at and expires_at must parse and satisfy starts_at < expires_at.
+- A campaign is alertable only while starts_at <= now < expires_at.
+- Future campaigns may wait briefly for their start; stale pending items are suppressed.
+- Ambiguous network failures are not retried. Explicit HTTP 429 responses are retried only after respecting Discord retry_after.
+- Delivery attempts are persisted before sending to prevent automatic repost loops (at-most-once semantics).
+- All prior IDs from legacy state are migrated as seen; no old backlog is delivered.
 
-DiscordQuest.com is an independent third-party tracker and is not Discord Inc. Source data may be incomplete or change. Review the provider's current [Terms of Use](https://discordquest.com/terms/) before publicly redistributing its content. VOLTRIX ORBS RADAR preserves source attribution and does not claim official Discord affiliation.
+## Development
 
-## Setup
+Install dependencies with pip install -r requirements-dev.txt. The local environment example and hosted workflow keep delivery disabled.
+Run tests with python -m pytest -q and start the monitor with python -m radar.
 
-1. Create a Discord incoming webhook for the destination channel.
-2. In the GitHub repository, open **Settings → Secrets and variables → Actions**.
-3. Add a repository secret named `DISCORD_WEBHOOK_URL` containing the webhook URL.
-4. Open **Settings → Actions → General** and allow the workflow to read and write repository contents.
-5. Open the **Actions** tab and enable workflows if GitHub prompts you.
-6. Run **VOLTRIX ORBS RADAR** manually using **Run workflow** to test it.
+## Persistent state
 
-The workflow stores its monitoring database in the `radar-state` branch. Do not edit that branch manually.
+GitHub Actions stores the deduplication database in the dedicated radar-state branch. Do not edit it manually.
 
-## Local Development
-
-```bash
-python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# macOS/Linux:
-source .venv/bin/activate
-
-pip install -r requirements-dev.txt
-copy .env.example .env
-```
-
-Set `DISCORD_WEBHOOK_URL` in `.env` before enabling live notifications, then run:
-
-```bash
-python -m radar
-```
-
-Never commit `.env` or webhook credentials.
-
-## Project Structure
-
-```text
-.github/workflows/radar.yml
-radar/
-  sources/
-  intelligence/
-  notifications/
-  storage/
-  utils/
-  models.py
-  main.py
-data/
-tests/
-requirements.txt
-.env.example
-.gitignore
-README.md
-```
-
-## Roadmap
-
-- [x] Create repository and project identity.
-- [x] Implement initial public API source adapter.
-- [x] Implement regional metadata normalization.
-- [x] Implement mission discovery and duplicate prevention.
-- [x] Implement Discord webhook notifications.
-- [x] Implement persistent state workflow.
-- [x] Add automated unit tests to the workflow.\n- [ ] Validate live API response against production data.
-- [ ] Test webhook delivery in a private Discord channel.
-- [ ] Add independent secondary data sources.
-- [ ] Expand mission category and reward normalization.
-- [ ] Release stable v1.0.0.
-
-## Security
-
-- Store webhook URLs in GitHub Actions Secrets.
-- Never use personal Discord account tokens.
-- Never commit private credentials.
-- Use documented public interfaces and respect source terms.
-
----
-
-**VOLTRIX ORBS RADAR — Global Mission Intelligence & Monitoring.**
+VOLTRIX ORBS RADAR — Mission Intelligence Network.

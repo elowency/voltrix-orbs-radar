@@ -1,16 +1,26 @@
 from __future__ import annotations
-
+import re
 from dataclasses import dataclass, field
-from typing import Any
-
+from typing import Any, Iterable
 import pycountry
 
-
-def country_label(code: str) -> str:
-    normalized = str(code).strip().upper()
-    country = pycountry.countries.get(alpha_2=normalized)
-    return f"{country.name} ({normalized})" if country else normalized
-
+def _country_codes(values: Any) -> list[str]:
+    if isinstance(values, dict):
+        values = list(values.keys())
+    if not isinstance(values, (list, tuple, set)):
+        return []
+    labels: dict[str, str] = {}
+    for value in values:
+        candidates: Iterable[Any] = ((value.get("country_code"), value.get("code"), value.get("country"), value.get("id")) if isinstance(value, dict) else (value,))
+        for candidate in candidates:
+            code = str(candidate or "").strip().upper()
+            if not re.fullmatch(r"[A-Z]{2}", code):
+                continue
+            country = pycountry.countries.get(alpha_2=code)
+            if country:
+                labels[code] = country.name
+                break
+    return [labels[code] for code in sorted(labels)]
 
 @dataclass
 class Mission:
@@ -39,24 +49,24 @@ class Mission:
         name = str(messages.get("quest_name") or messages.get("game_title") or application.get("name") or "").strip()
         if not quest_id or not name:
             return None
-
         region_data = regions.get(quest_id, {})
+        if not isinstance(region_data, dict):
+            region_data = {}
         is_global = region_data.get("is_global") is True
-        country_codes = region_data.get("regions") or []
-        countries = [country_label(str(code)) for code in country_codes if str(code).strip()]
-
+        countries = _country_codes(region_data.get("regions", []))
         tasks_cfg = config.get("task_config_v2") or config.get("task_config") or {}
         tasks = tasks_cfg.get("tasks", []) if isinstance(tasks_cfg, dict) else []
-        task_types = []
+        task_types: list[str] = []
         if isinstance(tasks, list):
             for task in tasks:
                 if isinstance(task, dict):
-                    task_types.append(str(task.get("type") or task.get("task_type") or ""))
+                    task_type = task.get("type") or task.get("task_type")
+                    if task_type:
+                        task_types.append(str(task_type))
         elif isinstance(tasks, dict):
             task_types.extend(str(key) for key in tasks.keys())
-        mission_type = ", ".join(sorted({t for t in task_types if t})) or "Discord Quest"
-
-        reward_parts = []
+        mission_type = ", ".join(sorted(set(task_types))) or "Discord Quest"
+        reward_parts: list[str] = []
         rewards_cfg = config.get("rewards_config") or {}
         rewards = rewards_cfg.get("rewards", []) if isinstance(rewards_cfg, dict) else []
         if isinstance(rewards, list):
@@ -70,20 +80,10 @@ class Mission:
                 elif reward.get("type") is not None:
                     reward_parts.append(f'Reward type {reward["type"]}')
         reward = ", ".join(dict.fromkeys(reward_parts)) or "Not specified"
-
-        availability = "GLOBAL" if is_global else ("REGIONAL" if countries else "UNKNOWN")
-        return cls(
-            mission_id=quest_id,
-            name=name,
-            mission_type=mission_type,
-            reward=reward,
-            countries=countries,
-            availability=availability,
-            url=f"https://discordquest.com/quests/{quest_id}",
-            starts_at=str(config.get("starts_at") or ""),
-            expires_at=str(config.get("expires_at") or ""),
-            age_restricted=region_data.get("show_age_gate") if isinstance(region_data.get("show_age_gate"), bool) else None,
-            source="discordquest.com",
-            verified=bool(is_global or countries),
-            raw=quest,
-        )
+        availability = "GLOBAL" if is_global else ("COUNTRY_RESTRICTED" if countries else "UNKNOWN")
+        age_gate = region_data.get("show_age_gate")
+        return cls(mission_id=quest_id, name=name, mission_type=mission_type, reward=reward,
+            countries=countries, availability=availability, url=f"https://discord.com/quests/{quest_id}",
+            starts_at=str(config.get("starts_at") or ""), expires_at=str(config.get("expires_at") or ""),
+            age_restricted=age_gate if isinstance(age_gate, bool) else None,
+            source="discordquest.com", verified=bool(is_global or countries), raw=quest)
