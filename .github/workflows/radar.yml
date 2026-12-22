@@ -1,0 +1,70 @@
+name: VOLTRIX ORBS RADAR
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: voltrix-orbs-radar
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest -q
+
+      - name: Restore persistent state
+        shell: bash
+        run: |
+          mkdir -p data
+          if git ls-remote --exit-code --heads origin radar-state >/dev/null 2>&1; then
+            git fetch origin radar-state
+            git show FETCH_HEAD:data/state.json > data/state.json || true
+          fi
+
+      - name: Run monitoring cycle
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RADAR_STATE_PATH: data/state.json
+        run: python -m radar
+
+      - name: Persist state to radar-state branch
+        if: always()
+        shell: bash
+        run: |
+          if [ ! -f data/state.json ]; then
+            echo "No state file produced; nothing to persist."
+            exit 0
+          fi
+          cp data/state.json /tmp/radar-state.json
+          git switch --orphan radar-state
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p data
+          cp /tmp/radar-state.json data/state.json
+          git add -f data/state.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: update radar state"
+          git push --force origin radar-state
