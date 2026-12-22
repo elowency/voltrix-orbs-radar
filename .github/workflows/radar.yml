@@ -1,56 +1,79 @@
 name: VOLTRIX ORBS RADAR
+
 on:
   push:
     branches: [main]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+
 permissions:
   contents: write
+
 concurrency:
   group: voltrix-orbs-radar
   cancel-in-progress: false
+
 jobs:
   monitor:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
+
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
+
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
+
       - name: Run tests
         run: python -m pytest -q
+
       - name: Restore persistent state
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p data
-          if git ls-remote --exit-code --heads origin radar-state >/dev/null 2>&1; then
-            git fetch origin radar-state
-            git show FETCH_HEAD:data/state.json > data/state.json || true
+          remote_state_ref="$(git ls-remote origin refs/heads/radar-state)"
+          if [ -n "$remote_state_ref" ]; then
+            git fetch --no-tags origin refs/heads/radar-state
+            if ! git show FETCH_HEAD:data/state.json > /tmp/radar-state.json; then
+              echo "::error::radar-state exists but data/state.json is missing; refusing to reset deduplication state."
+              exit 1
+            fi
+            python -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); assert isinstance(d,dict) and isinstance(d.get("missions"),dict), "invalid radar state structure"' /tmp/radar-state.json
+            mv /tmp/radar-state.json data/state.json
+          else
+            echo "::notice::No persisted state branch found; the first cycle will safely seed a no-alert baseline."
           fi
+
       - name: Run monitoring cycle
         env:
-          RADAR_NOTIFICATIONS_ENABLED: "false"
+          RADAR_NOTIFICATIONS_ENABLED: ${{ vars.RADAR_NOTIFICATIONS_ENABLED == 'true' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.RADAR_NOTIFICATIONS_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
           RADAR_UV_ROLE_ID: "1580414828269543486"
+          RADAR_MAX_NOTIFICATIONS_PER_RUN: ${{ vars.RADAR_MAX_NOTIFICATIONS_PER_RUN || '5' }}
           RADAR_STATE_PATH: data/state.json
         run: python -m radar
+
       - name: Persist state to radar-state branch
         if: always()
         shell: bash
         run: |
-          if [ ! -f data/state.json ]; then
+          set -euo pipefail
+          if [ ! -s data/state.json ]; then
             echo "No state file produced; nothing to persist."
             exit 0
           fi
+          python -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); assert isinstance(d,dict) and isinstance(d.get("missions"),dict), "invalid radar state structure"' data/state.json
           cp data/state.json /tmp/radar-state.json
           git switch --orphan radar-state
           git rm -rf . >/dev/null 2>&1 || true

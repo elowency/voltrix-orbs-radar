@@ -1,11 +1,38 @@
 from __future__ import annotations
+
 import logging
+import re
 import time
+from urllib.parse import urlparse
+
 import requests
+
 from radar.models import Mission
 from radar.notifications.templates import mission_embed
 
 log = logging.getLogger(__name__)
+
+
+def is_valid_discord_webhook_url(value: str) -> bool:
+    """Accept only canonical HTTPS Discord webhook URLs, never arbitrary hosts."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        parsed = urlparse(value.strip())
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname == "discord.com"
+        and port in (None, 443)
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.fragment == ""
+        and parsed.query in ("", "wait=true")
+        and re.fullmatch(r"/api/webhooks/\d+/[A-Za-z0-9._-]+", parsed.path) is not None
+    )
+
 
 def _retry_after_seconds(response: requests.Response) -> float:
     try:
@@ -20,15 +47,22 @@ def _retry_after_seconds(response: requests.Response) -> float:
     except (TypeError, ValueError):
         return 2.0
 
-def send_notification(webhook_url: str, mission: Mission, role_id: str,
-                      timeout: int = 20, max_rate_limit_retries: int = 3) -> bool:
+
+def send_notification(
+    webhook_url: str,
+    mission: Mission,
+    role_id: str,
+    timeout: int = 20,
+    max_rate_limit_retries: int = 3,
+) -> bool:
     role_id = str(role_id).strip()
-    if not webhook_url:
-        log.error("Notifications enabled but DISCORD_WEBHOOK_URL is missing")
+    if not is_valid_discord_webhook_url(webhook_url):
+        log.error("Discord delivery blocked: webhook URL is not a valid Discord webhook URL")
         return False
     if not role_id.isdigit():
         log.error("Notifications enabled but UV role ID is invalid")
         return False
+
     payload = {
         "content": f"<@&{role_id}>\n**A NEW MISSION HAS EMERGED**",
         "embeds": [mission_embed(mission)],
@@ -45,10 +79,16 @@ def send_notification(webhook_url: str, mission: Mission, role_id: str,
         if response.status_code == 429:
             wait_seconds = _retry_after_seconds(response)
             if attempt >= max_rate_limit_retries or wait_seconds > 60:
-                log.error("Discord rate limit could not be cleared for %s (retry_after=%.2fs)", mission.mission_id, wait_seconds)
+                log.error(
+                    "Discord rate limit could not be cleared for %s (retry_after=%.2fs)",
+                    mission.mission_id, wait_seconds,
+                )
                 return False
             delay = wait_seconds + 0.25
-            log.warning("Discord rate limit for %s; waiting %.2fs (%d/%d)", mission.mission_id, delay, attempt + 1, max_rate_limit_retries)
+            log.warning(
+                "Discord rate limit for %s; waiting %.2fs (%d/%d)",
+                mission.mission_id, delay, attempt + 1, max_rate_limit_retries,
+            )
             time.sleep(delay)
             continue
         log.error("Discord webhook returned HTTP %s: %s", response.status_code, response.text[:200])
