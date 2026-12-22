@@ -24,13 +24,15 @@ Delivery: Discord webhook (hard-disabled in the hosted workflow)
 
 Discord delivery is hard-locked OFF in the hosted workflow. The scheduled workflow does not receive the webhook secret and cannot post to Discord.
 
-Do not unlock delivery until written redistribution permission is obtained, or the source is replaced with one whose terms allow redistribution. Only then create a fresh webhook and deliberately enable delivery. Never reuse a webhook URL shared in chat or revoked. Never commit webhook URLs or tokens.
+The webhook was revoked during testing. Do not add a replacement webhook until the alert format, source policy, and delivery behavior have been reviewed. Never reuse a webhook URL shared in chat or revoked. Never commit webhook URLs or tokens.
 
-## Source-use restriction
+## Source use and current terms
 
-The current adapter uses the documented read-only API from DiscordQuest.com. Its documentation describes the quests endpoint as including active and archived quests and asks clients to cache data and avoid excessive polling.
+The adapter uses the documented read-only API from DiscordQuest.com. The API documentation identifies endpoints for quest data and region mapping.
 
-Public redistribution of this source content must remain disabled unless written permission is obtained or a different source with compatible terms is selected. The DiscordQuest Terms of Use restrict copying, publishing, transmitting and distributing site content without prior written permission. DiscordQuest.com is an independent third-party tracker, not Discord Inc.
+The current DiscordQuest Terms of Use (latest revision: December 17, 2026) prohibit abusive traffic, automated flooding, bypassing normal access to endpoints, and misrepresenting the tracker as an official Discord service. The current text does not contain the explicit redistribution prohibition that appeared in an older revision. These terms also state that quest availability and eligibility are controlled by Discord and campaign partners, and that a listing does not guarantee a quest will be available or claimable in a Discord account.
+
+The hosted workflow remains safely disabled while we confirm the acceptable use of this source for public alert redistribution and complete delivery testing. This is a conservative project safeguard, not a claim that the current terms expressly ban redistribution. DiscordQuest.com is independent and is not affiliated with Discord Inc.
 
 ## Data quality and delivery safety
 
