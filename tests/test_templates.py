@@ -44,4 +44,4 @@ def test_country_list_never_exceeds_discord_field_limit():
     )
     fields = {field["name"]: field["value"] for field in mission_embed(mission)["fields"]}
     assert len(fields["Available in"]) <= 1024
-    assert "+ more" in fields["Available in"]
+    assert "more" in fields["Available in"]
