@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timezone
 
 from radar.intelligence.discovery import discover
@@ -15,6 +16,10 @@ from radar.utils.config import load_settings
 from radar.utils.logger import configure_logging
 
 log = logging.getLogger("voltrix.radar")
+
+# Keep each scheduled run comfortably below Discord webhook rate limits.
+MAX_NOTIFICATIONS_PER_RUN = 50
+NOTIFICATION_INTERVAL_SECONDS = 0.8
 
 
 def main() -> int:
@@ -46,37 +51,52 @@ def main() -> int:
     new, updated = discover(accepted, state["missions"])
     log.info("Fetched %d missions; %d new; %d changed", len(accepted), len(new), len(updated))
 
-    # Do not mark missions as notified unless Discord confirms webhook delivery.
+    # Queue all discoveries durably, but only send a bounded number per run.
+    # This prevents a first-run backlog from flooding Discord.
+    notifications: dict[str, tuple[Mission, str]] = {}
     for mission in new:
-        sent = send_notification(settings.webhook_url, mission, "NEW MISSION", settings.timeout)
-        if sent:
-            state["missions"][mission.mission_id] = mission_to_dict(mission, notified=True)
-        elif mission.mission_id not in state["missions"]:
-            state["missions"][mission.mission_id] = mission_to_dict(mission, notified=False)
+        state["missions"][mission.mission_id] = mission_to_dict(mission, notified=False)
+        notifications[mission.mission_id] = (mission, "NEW MISSION")
 
     for mission in updated:
         previous = state["missions"].get(mission.mission_id, {})
-        sent = False
-        if previous.get("notified"):
-            sent = send_notification(settings.webhook_url, mission, "MISSION UPDATE", settings.timeout)
-            # Keep the old fingerprint if delivery failed so the update is retried.
-            if sent:
-                state["missions"][mission.mission_id] = mission_to_dict(mission, notified=True)
-        else:
-            state["missions"][mission.mission_id] = mission_to_dict(mission, notified=False)
+        event = "MISSION UPDATE" if previous.get("notified") else "NEW MISSION"
+        notifications[mission.mission_id] = (mission, event)
 
-    # Previously discovered but not yet announced missions are retried once a webhook is configured.
-    current_ids = {mission.mission_id for mission in accepted}
+    # Retry any previously discovered missions that have not been delivered.
     for mission in accepted:
         previous = state["missions"].get(mission.mission_id, {})
-        if not previous.get("notified") and mission not in new:
-            sent = send_notification(settings.webhook_url, mission, "NEW MISSION", settings.timeout)
-            if sent:
-                state["missions"][mission.mission_id] = mission_to_dict(mission, notified=True)
+        if not previous.get("notified") and mission.mission_id not in notifications:
+            notifications[mission.mission_id] = (mission, "NEW MISSION")
 
+    pending = list(notifications.values())
+    batch = pending[:MAX_NOTIFICATIONS_PER_RUN]
+    log.info(
+        "Notification queue: %d pending; sending up to %d this run",
+        len(pending), len(batch),
+    )
+
+    delivered = 0
+    for index, (mission, event) in enumerate(batch):
+        if not send_notification(settings.webhook_url, mission, event, settings.timeout):
+            log.warning(
+                "Delivery paused at %d/%d; remaining alerts stay queued for the next run",
+                delivered, len(pending),
+            )
+            break
+
+        state["missions"][mission.mission_id] = mission_to_dict(mission, notified=True)
+        delivered += 1
+        if index < len(batch) - 1:
+            time.sleep(NOTIFICATION_INTERVAL_SECONDS)
+
+    # Ensure queued new missions remain in persistent state even if not sent yet.
     state["last_success"] = datetime.now(timezone.utc).isoformat()
     save_state(settings.state_path, state)
-    log.info("Monitoring cycle completed")
+    log.info(
+        "Monitoring cycle completed; delivered %d alerts; %d remain queued",
+        delivered, max(0, len(pending) - delivered),
+    )
     return 0
 
 
