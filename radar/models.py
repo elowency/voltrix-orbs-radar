@@ -79,7 +79,7 @@ class Mission:
             reward=reward,
             countries=countries,
             availability=availability,
-            url=str(quest.get("url") or config.get("url") or messages.get("quest_url") or "").strip(),
+            url=f"https://discordquest.com/quests/{quest_id}",
             starts_at=str(config.get("starts_at") or ""),
             expires_at=str(config.get("expires_at") or ""),
             age_restricted=region_data.get("show_age_gate") if isinstance(region_data.get("show_age_gate"), bool) else None,
