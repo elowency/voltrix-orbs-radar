@@ -12,16 +12,18 @@ def test_role_ping_is_allowlisted(monkeypatch):
     captured = {}
     response = SimpleNamespace(status_code=204, text="", headers={})
 
-    def fake_post(url, json, timeout):
-        captured.update(json)
+    def fake_post(url, json, timeout, allow_redirects=None):
+        captured["json"] = json
+        captured["allow_redirects"] = allow_redirects
         return response
 
     monkeypatch.setattr(discord.requests, "post", fake_post)
     mission = Mission("123", "Quest", url="https://discord.com/quests/123")
     assert discord.send_notification(WEBHOOK, mission, "1580414828269543486")
-    assert "<@&1580414828269543486>" in captured["content"]
-    assert captured["allowed_mentions"] == {"parse": [], "roles": ["1580414828269543486"]}
-    assert "A NEW MISSION HAS EMERGED" in captured["content"]
+    assert "<@&1580414828269543486>" in captured["json"]["content"]
+    assert captured["json"]["allowed_mentions"] == {"parse": [], "roles": ["1580414828269543486"]}
+    assert "A NEW MISSION HAS EMERGED" in captured["json"]["content"]
+    assert captured["allow_redirects"] is False
 
 
 def test_non_discord_webhook_is_rejected_without_network_call(monkeypatch):
@@ -49,6 +51,24 @@ def test_429_retry_respects_retry_after(monkeypatch):
     mission = Mission("123", "Quest", url="https://discord.com/quests/123")
     assert discord.send_notification(WEBHOOK, mission, "123")
     assert sleeps == [1.5]
+
+
+def test_redirect_response_is_not_followed_or_retried(monkeypatch, caplog):
+    calls = []
+    response = SimpleNamespace(status_code=302, text="", headers={"Location": "https://example.invalid/leak"})
+
+    def fake_post(*args, **kwargs):
+        calls.append(kwargs)
+        return response
+
+    monkeypatch.setattr(discord.requests, "post", fake_post)
+    mission = Mission("123", "Quest", url="https://discord.com/quests/123")
+
+    assert not discord.send_notification(WEBHOOK, mission, "123")
+    assert len(calls) == 1
+    assert calls[0]["allow_redirects"] is False
+    assert "redirect response (302)" in caplog.text
+    assert "test_token" not in caplog.text
 
 
 def test_network_error_is_not_retried_and_secret_is_not_logged(monkeypatch, caplog):

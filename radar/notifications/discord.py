@@ -92,7 +92,7 @@ def send_notification(
     }
     for attempt in range(max_rate_limit_retries + 1):
         try:
-            response = requests.post(webhook_url, json=payload, timeout=timeout)
+            response = requests.post(webhook_url, json=payload, timeout=timeout, allow_redirects=False)
         except requests.RequestException as exc:
             # requests exception strings can contain the full request URL, including
             # the webhook token. Log only the exception class, never its message.
@@ -104,6 +104,13 @@ def send_notification(
             return False
         if response.status_code in (200, 201, 204):
             return True
+        if 300 <= response.status_code < 400:
+            log.error(
+                "Discord delivery blocked for mission %s: redirect response (%s) was not followed",
+                mission.mission_id,
+                response.status_code,
+            )
+            return False
         if response.status_code == 429:
             wait_seconds = _retry_after_seconds(response)
             if attempt >= max_rate_limit_retries or wait_seconds > 60:
