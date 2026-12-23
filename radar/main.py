@@ -209,7 +209,7 @@ def main() -> int:
         settings.state_path,
         notifications_enabled=settings.notifications_enabled,
         webhook_url=settings.webhook_url,
-        role_id=settings.uv_role_id,
+        role_id=settings.missions_role_id,
         max_notifications_per_run=settings.max_notifications_per_run,
     )
     return 0
