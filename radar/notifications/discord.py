@@ -28,10 +28,7 @@ def discord_webhook_validation_reason(value: str) -> str:
         return "invalid_url_syntax"
     if parsed.scheme != "https":
         return "scheme_not_https"
-    # Discord has used both discord.com and the legacy discordapp.com host
-    # for webhook URLs. Both are first-party Discord domains.
     if parsed.hostname not in {"discord.com", "discordapp.com", "canary.discord.com", "ptb.discord.com"}:
-        # Hostname is safe to log; never include the URL path, webhook ID, or token.
         hostname = parsed.hostname or "missing"
         safe_hostname = re.sub(r"[^A-Za-z0-9.-]", "?", hostname)[:253]
         return f"host_not_discord_webhook_domain:{safe_hostname}"
@@ -97,7 +94,13 @@ def send_notification(
         try:
             response = requests.post(webhook_url, json=payload, timeout=timeout)
         except requests.RequestException as exc:
-            log.error("Discord delivery result is ambiguous for %s: %s", mission.mission_id, exc)
+            # requests exception strings can contain the full request URL, including
+            # the webhook token. Log only the exception class, never its message.
+            log.error(
+                "Discord delivery result is ambiguous for mission %s (%s); not retrying",
+                mission.mission_id,
+                type(exc).__name__,
+            )
             return False
         if response.status_code in (200, 201, 204):
             return True
@@ -105,17 +108,18 @@ def send_notification(
             wait_seconds = _retry_after_seconds(response)
             if attempt >= max_rate_limit_retries or wait_seconds > 60:
                 log.error(
-                    "Discord rate limit could not be cleared for %s (retry_after=%.2fs)",
+                    "Discord rate limit could not be cleared for mission %s (retry_after=%.2fs)",
                     mission.mission_id, wait_seconds,
                 )
                 return False
             delay = wait_seconds + 0.25
             log.warning(
-                "Discord rate limit for %s; waiting %.2fs (%d/%d)",
+                "Discord rate limit for mission %s; waiting %.2fs (%d/%d)",
                 mission.mission_id, delay, attempt + 1, max_rate_limit_retries,
             )
             time.sleep(delay)
             continue
-        log.error("Discord webhook returned HTTP %s: %s", response.status_code, response.text[:200])
+        # Do not log response bodies: providers may echo request metadata.
+        log.error("Discord webhook returned HTTP %s for mission %s", response.status_code, mission.mission_id)
         return False
     return False
