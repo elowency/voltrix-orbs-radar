@@ -10,7 +10,7 @@ try:
 except ImportError:
     pass
 
-DEFAULT_UV_ROLE_ID = "1580414828269543486"
+DEFAULT_MISSIONS_ROLE_ID = "1585156663093239828"
 
 
 @dataclass(frozen=True)
@@ -21,7 +21,7 @@ class Settings:
     timeout: int
     api_base: str
     notifications_enabled: bool
-    uv_role_id: str
+    missions_role_id: str
     max_notifications_per_run: int
 
 
@@ -39,6 +39,6 @@ def load_settings() -> Settings:
         timeout=max(5, int(os.getenv("HTTP_TIMEOUT_SECONDS", "20"))),
         api_base=os.getenv("DISCORDQUEST_API_BASE", "https://api.discordquest.com/api").rstrip("/"),
         notifications_enabled=os.getenv("RADAR_NOTIFICATIONS_ENABLED", "false").strip().lower() == "true",
-        uv_role_id=os.getenv("RADAR_UV_ROLE_ID", DEFAULT_UV_ROLE_ID).strip(),
+        missions_role_id=os.getenv("RADAR_MISSIONS_ROLE_ID", DEFAULT_MISSIONS_ROLE_ID).strip(),
         max_notifications_per_run=max_notifications,
     )
