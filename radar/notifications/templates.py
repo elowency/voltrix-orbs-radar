@@ -13,6 +13,9 @@ PLATFORM_LABELS = {
     "EPIC": "Epic Games",
 }
 
+BRAND_COLOR = 0x168BFF
+BRAND_AUTHOR = "VOLTRIX ORBS RADAR"
+BRAND_FOOTER = "VOLTRIX MISSION INTELLIGENCE"
 
 def _task_labels(mission_type: str) -> tuple[list[str], list[str]]:
     tokens = {part.strip().upper() for part in mission_type.split(",") if part.strip()}
@@ -67,35 +70,40 @@ def mission_embed(mission: Mission) -> dict:
     platforms, activities = _task_labels(mission.mission_type)
     fields: list[dict] = []
 
-    if mission.reward and mission.reward not in {"Not specified", "Not listed by source"}:
-        fields.append({"name": "Reward", "value": mission.reward[:1024], "inline": True})
-
     if mission.availability == "GLOBAL" and mission.verified:
-        fields.append({"name": "Availability", "value": "Worldwide", "inline": True})
+        fields.append({"name": "Region", "value": "Worldwide (verified)", "inline": True})
     elif mission.countries:
         fields.append({
-            "name": "Available in",
+            "name": "Available In",
             "value": _country_summary(mission.countries),
             "inline": False,
         })
 
+    if mission.reward and mission.reward not in {"Not specified", "Not listed by source"}:
+        fields.append({"name": "Reward", "value": mission.reward[:1024], "inline": True})
+
     if platforms:
         fields.append({"name": "Platform", "value": " · ".join(platforms)[:1024], "inline": True})
     if activities:
-        fields.append({"name": "Activity", "value": " · ".join(activities)[:1024], "inline": True})
+        fields.append({"name": "Requirement", "value": " · ".join(activities)[:1024], "inline": True})
 
     starts, expires = _discord_date(mission.starts_at), _discord_date(mission.expires_at)
     if starts and expires:
-        fields.append({"name": "Duration", "value": f"{starts} – {expires}", "inline": True})
+        fields.append({"name": "Window", "value": f"{starts} → {expires}", "inline": True})
+    elif expires:
+        fields.append({"name": "Expires", "value": expires, "inline": True})
+
     if mission.age_restricted is True:
-        fields.append({"name": "Age restriction", "value": "18+", "inline": True})
+        fields.append({"name": "Age Restriction", "value": "18+", "inline": True})
+
+    fields.append({"name": "Open Mission", "value": f"[View on Discord]({mission.url})", "inline": False})
 
     return {
+        "author": {"name": BRAND_AUTHOR},
         "title": mission.name[:256],
         "url": mission.url,
-        "description": "A new opportunity has entered the network.",
-        "color": 0x168BFF,
+        "description": "A new mission has entered the VOLTRIX intelligence network.",
+        "color": BRAND_COLOR,
         "fields": fields,
-        "author": {"name": "✦ VOLTRIX MISSION INTELLIGENCE"},
-        "footer": {"text": "VOLTRIX ORBS RADAR · NEW OPPORTUNITY DETECTED"},
+        "footer": {"text": BRAND_FOOTER},
     }
