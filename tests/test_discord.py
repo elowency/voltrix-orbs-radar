@@ -86,6 +86,12 @@ def test_webhook_validation_reason_classifies_common_url_errors():
         "https://discordapp.com/api/webhooks/123/token"
     ) == "valid"
     assert discord.discord_webhook_validation_reason(
+        "https://canary.discord.com/api/webhooks/123/token"
+    ) == "valid"
+    assert discord.discord_webhook_validation_reason(
+        "https://ptb.discord.com/api/webhooks/123/token"
+    ) == "valid"
+    assert discord.discord_webhook_validation_reason(
         "https://discord.com/api/webhooks/not-a-number/token"
     ) == "webhook_id_not_numeric"
     assert discord.discord_webhook_validation_reason(

@@ -30,7 +30,7 @@ def discord_webhook_validation_reason(value: str) -> str:
         return "scheme_not_https"
     # Discord has used both discord.com and the legacy discordapp.com host
     # for webhook URLs. Both are first-party Discord domains.
-    if parsed.hostname not in {"discord.com", "discordapp.com"}:
+    if parsed.hostname not in {"discord.com", "discordapp.com", "canary.discord.com", "ptb.discord.com"}:
         # Hostname is safe to log; never include the URL path, webhook ID, or token.
         hostname = parsed.hostname or "missing"
         safe_hostname = re.sub(r"[^A-Za-z0-9.-]", "?", hostname)[:253]
