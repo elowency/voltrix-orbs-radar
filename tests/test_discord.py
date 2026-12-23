@@ -81,7 +81,10 @@ def test_webhook_validation_reason_classifies_common_url_errors():
     ) == "scheme_not_https"
     assert discord.discord_webhook_validation_reason(
         "https://example.com/api/webhooks/123/token"
-    ) == "host_not_discord_com"
+    ) == "host_not_discord_webhook_domain"
+    assert discord.discord_webhook_validation_reason(
+        "https://discordapp.com/api/webhooks/123/token"
+    ) == "valid"
     assert discord.discord_webhook_validation_reason(
         "https://discord.com/api/webhooks/not-a-number/token"
     ) == "webhook_id_not_numeric"

@@ -28,8 +28,10 @@ def discord_webhook_validation_reason(value: str) -> str:
         return "invalid_url_syntax"
     if parsed.scheme != "https":
         return "scheme_not_https"
-    if parsed.hostname != "discord.com":
-        return "host_not_discord_com"
+    # Discord has used both discord.com and the legacy discordapp.com host
+    # for webhook URLs. Both are first-party Discord domains.
+    if parsed.hostname not in {"discord.com", "discordapp.com"}:
+        return "host_not_discord_webhook_domain"
     if port not in (None, 443):
         return "invalid_port"
     if parsed.username is not None or parsed.password is not None:
