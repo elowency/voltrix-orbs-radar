@@ -151,3 +151,47 @@ def test_long_reward_and_country_values_are_bounded():
         + sum(len(f["name"]) + len(f["value"]) for f in embed["fields"])
     )
     assert total <= 6000
+
+
+def test_extremely_long_mission_url_is_rejected_and_cta_omitted():
+    long_url = "https://discord.com/quests/" + ("a" * 500)
+    mission = Mission("1", "Quest", reward="100 Orbs", url=long_url)
+    embed = mission_embed(mission)
+    fields = {field["name"]: field["value"] for field in embed["fields"]}
+
+    assert "url" not in embed
+    assert "Open Mission" not in fields
+    assert embed["title"] == "Quest"
+    assert embed["author"]["name"] == "VOLTRIX ORBS RADAR"
+
+
+def test_embed_size_overflow_is_always_enforced(monkeypatch):
+    import radar.notifications.templates as templates
+
+    monkeypatch.setattr(templates, "_TOTAL_LIMIT", 220)
+    mission = Mission(
+        "1",
+        "A" * 300,
+        mission_type="WATCH_VIDEO_ON_MOBILE",
+        reward="R" * 5000,
+        countries=[f"Country {i} " + ("X" * 60) for i in range(120)],
+        availability="COUNTRY_RESTRICTED",
+        url="https://discord.com/quests/1",
+        starts_at="2026-12-22T00:00:00Z",
+        expires_at="2026-12-28T00:00:00Z",
+        verified=True,
+    )
+    embed = mission_embed(mission)
+
+    total = (
+        len(embed["author"]["name"])
+        + len(embed["title"])
+        + len(embed["description"])
+        + len(embed["footer"]["text"])
+        + sum(len(f["name"]) + len(f["value"]) for f in embed["fields"])
+    )
+    assert total <= 220
+    # Design essentials remain present.
+    assert embed["author"]["name"] == "VOLTRIX ORBS RADAR"
+    assert embed["footer"]["text"] == "VOLTRIX MISSION INTELLIGENCE"
+    assert embed["color"] == 0x168BFF

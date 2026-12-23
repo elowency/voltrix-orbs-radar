@@ -27,6 +27,8 @@ _DESCRIPTION_LIMIT = 4096
 _FOOTER_LIMIT = 2048
 _AUTHOR_LIMIT = 256
 _TOTAL_LIMIT = 6000
+# Mission URLs are expected to be short official quest links; enforce a strict cap.
+_URL_MAX_LENGTH = 200
 _MARKDOWN_ESCAPE_RE = re.compile(r"([\\`*_~|>\[\]\(\)])")
 # Neutralize mass mentions even when embedded inside a larger token.
 _MENTION_RE = re.compile(r"@(everyone|here)", re.IGNORECASE)
@@ -86,14 +88,19 @@ def _safe_mission_url(value: object) -> str:
     if not isinstance(value, str):
         return ""
     url = value.strip()
+    if not url or len(url) > _URL_MAX_LENGTH or any(ch.isspace() for ch in url):
+        return ""
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in {"discord.com", "canary.discord.com"}:
         return ""
     if not parsed.path.startswith("/quests/"):
         return ""
-    if parsed.username is not None or parsed.password is not None:
+    if parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment:
         return ""
-    return url
+    quest_id = parsed.path.removeprefix("/quests/").strip("/")
+    if not quest_id or "/" in quest_id or not re.fullmatch(r"[A-Za-z0-9_-]+", quest_id):
+        return ""
+    return f"https://{parsed.hostname}/quests/{quest_id}"
 
 
 def _discord_date(value: str) -> str:
@@ -186,27 +193,58 @@ def mission_embed(mission: Mission) -> dict:
     author_name = _sanitize_text(BRAND_AUTHOR, limit=_AUTHOR_LIMIT)
     footer_text = _sanitize_text(BRAND_FOOTER, limit=_FOOTER_LIMIT)
 
-    # Enforce Discord embed total-size budget conservatively.
-    def _total_size(items: list[dict]) -> int:
-        total = len(title) + len(description) + len(author_name) + len(footer_text)
+    def _total_size(items: list[dict], *, title_value: str = title, description_value: str = description) -> int:
+        total = len(title_value) + len(description_value) + len(author_name) + len(footer_text)
         for field in items:
             total += len(field.get("name", "")) + len(field.get("value", ""))
         return total
 
+    def _trim_value(value: str, keep: int) -> str:
+        if keep <= 0:
+            return ""
+        if len(value) <= keep:
+            return value
+        if keep == 1:
+            return "…"
+        return value[: keep - 1].rstrip() + "…"
+
+    # Enforce Discord embed total-size budget deterministically.
     total = _total_size(fields)
     if total > _TOTAL_LIMIT:
-        # Trim least-critical long fields first while keeping structure intact.
-        for field_name in ("Available In", "Reward", "Requirement", "Platform"):
+        # 1) Trim least-critical long fields first (never break the CTA markdown link).
+        for field_name in ("Available In", "Reward", "Requirement", "Platform", "Window", "Expires"):
             over = _total_size(fields) - _TOTAL_LIMIT
             if over <= 0:
                 break
             for field in fields:
-                if field.get("name") == field_name:
-                    value = field.get("value", "")
-                    if len(value) > 64:
-                        keep = max(32, len(value) - over - 1)
-                        field["value"] = value[:keep].rstrip() + "…"
-                    break
+                if field.get("name") != field_name:
+                    continue
+                value = field.get("value", "")
+                if not value:
+                    continue
+                field["value"] = _trim_value(value, len(value) - over)
+                break
+
+        # 2) Drop non-essential fields if still over budget (CTA dropped before truncation).
+        for field_name in ("Open Mission", "Age Restriction", "Expires", "Window", "Requirement", "Platform", "Reward", "Available In", "Region"):
+            if _total_size(fields) <= _TOTAL_LIMIT:
+                break
+            kept: list[dict] = []
+            removed = False
+            for field in fields:
+                if not removed and field.get("name") == field_name:
+                    removed = True
+                    continue
+                kept.append(field)
+            fields = kept
+
+        # 3) As a final guard, trim description/title (should be rare).
+        over = _total_size(fields) - _TOTAL_LIMIT
+        if over > 0 and description:
+            description = _trim_value(description, len(description) - over)
+        over = _total_size(fields) - _TOTAL_LIMIT
+        if over > 0 and title:
+            title = _trim_value(title, len(title) - over)
 
     embed = {
         "author": {"name": author_name},
