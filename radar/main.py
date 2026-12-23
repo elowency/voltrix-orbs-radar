@@ -9,7 +9,7 @@ from radar.intelligence.eligibility import MissionWindow, mission_window, parse_
 from radar.intelligence.regional import classify_region
 from radar.intelligence.verification import validate_mission
 from radar.models import Mission
-from radar.notifications.discord import is_valid_discord_webhook_url, send_notification
+from radar.notifications.discord import discord_webhook_validation_reason, is_valid_discord_webhook_url, send_notification
 from radar.sources.discordquest import DiscordQuestSource
 from radar.storage.database import load_state, save_state
 from radar.storage.state import mission_to_dict
@@ -186,7 +186,8 @@ def main() -> int:
 
     if settings.notifications_enabled:
         if not is_valid_discord_webhook_url(settings.webhook_url):
-            log.error("Delivery blocked: provide a valid Discord webhook URL before enabling notifications")
+            reason = discord_webhook_validation_reason(settings.webhook_url)
+            log.error("Delivery blocked: Discord webhook validation failed (%s)", reason)
             return 2
         if not settings.uv_role_id.isdigit():
             log.error("Delivery blocked: RADAR_UV_ROLE_ID must contain only digits")

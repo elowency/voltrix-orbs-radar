@@ -13,25 +13,45 @@ from radar.notifications.templates import mission_embed
 log = logging.getLogger(__name__)
 
 
-def is_valid_discord_webhook_url(value: str) -> bool:
-    """Accept only canonical HTTPS Discord webhook URLs, never arbitrary hosts."""
-    if not isinstance(value, str) or not value.strip():
-        return False
+def discord_webhook_validation_reason(value: str) -> str:
+    """Return a safe, non-secret diagnostic for a Discord webhook URL."""
+    if not isinstance(value, str):
+        return "not_a_string"
+    if not value:
+        return "missing_or_empty"
+    if value != value.strip():
+        return "surrounding_whitespace"
     try:
-        parsed = urlparse(value.strip())
+        parsed = urlparse(value)
         port = parsed.port
     except ValueError:
-        return False
-    return (
-        parsed.scheme == "https"
-        and parsed.hostname == "discord.com"
-        and port in (None, 443)
-        and parsed.username is None
-        and parsed.password is None
-        and parsed.fragment == ""
-        and parsed.query in ("", "wait=true")
-        and re.fullmatch(r"/api/webhooks/\d+/[A-Za-z0-9._-]+", parsed.path) is not None
-    )
+        return "invalid_url_syntax"
+    if parsed.scheme != "https":
+        return "scheme_not_https"
+    if parsed.hostname != "discord.com":
+        return "host_not_discord_com"
+    if port not in (None, 443):
+        return "invalid_port"
+    if parsed.username is not None or parsed.password is not None:
+        return "userinfo_present"
+    if parsed.fragment:
+        return "fragment_present"
+    if parsed.query not in ("", "wait=true"):
+        return "unsupported_query"
+    match = re.fullmatch(r"/api/webhooks/([^/]+)/([^/]+)", parsed.path)
+    if not match:
+        return "path_not_webhook_endpoint"
+    webhook_id, token = match.groups()
+    if not webhook_id.isdigit():
+        return "webhook_id_not_numeric"
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", token):
+        return "token_missing_or_unsupported_characters"
+    return "valid"
+
+
+def is_valid_discord_webhook_url(value: str) -> bool:
+    """Accept only canonical HTTPS Discord webhook URLs, never arbitrary hosts."""
+    return discord_webhook_validation_reason(value) == "valid"
 
 
 def _retry_after_seconds(response: requests.Response) -> float:

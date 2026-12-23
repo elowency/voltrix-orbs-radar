@@ -62,3 +62,30 @@ def test_network_error_is_not_retried_to_avoid_duplicate(monkeypatch):
     mission = Mission("123", "Quest", url="https://discord.com/quests/123")
     assert not discord.send_notification(WEBHOOK, mission, "123")
     assert len(calls) == 1
+
+
+
+def test_webhook_validation_reason_is_specific_and_never_echoes_secret():
+    secret = "secret_token_with+unsupported"
+    reason = discord.discord_webhook_validation_reason(
+        f"https://discord.com/api/webhooks/123456789012345678/{secret}"
+    )
+    assert reason == "token_missing_or_unsupported_characters"
+    assert secret not in reason
+
+
+def test_webhook_validation_reason_classifies_common_url_errors():
+    assert discord.discord_webhook_validation_reason("") == "missing_or_empty"
+    assert discord.discord_webhook_validation_reason(
+        "http://discord.com/api/webhooks/123/token"
+    ) == "scheme_not_https"
+    assert discord.discord_webhook_validation_reason(
+        "https://example.com/api/webhooks/123/token"
+    ) == "host_not_discord_com"
+    assert discord.discord_webhook_validation_reason(
+        "https://discord.com/api/webhooks/not-a-number/token"
+    ) == "webhook_id_not_numeric"
+    assert discord.discord_webhook_validation_reason(
+        "https://discord.com/api/webhooks/123/token?thread_id=456"
+    ) == "unsupported_query"
+    assert discord.discord_webhook_validation_reason(WEBHOOK) == "valid"
