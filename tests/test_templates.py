@@ -75,3 +75,79 @@ def test_country_list_never_exceeds_discord_field_limit():
     fields = {field["name"]: field["value"] for field in mission_embed(mission)["fields"]}
     assert len(fields["Available In"]) <= 1024
     assert "more" in fields["Available In"]
+
+
+def test_untrusted_text_is_escaped_and_mentions_neutralized():
+    mission = Mission(
+        "99",
+        "@everyone **FREE** [x](https://evil.test) <@123> `code`",
+        mission_type="PLAY_ON_DESKTOP",
+        reward="@here __spoiler__ https://bad.test <@&456> <@!789>",
+        countries=["U<S>A", "Can@everyoneada", "<@999>"],
+        availability="COUNTRY_RESTRICTED",
+        url="https://discord.com/quests/99",
+        verified=True,
+    )
+    embed = mission_embed(mission)
+    text = str(embed)
+
+    assert "@everyone" not in text
+    assert "@here" not in text
+    assert "<@123>" not in text
+    assert "<@&456>" not in text
+    assert "<@999>" not in text
+    assert "<@!789>" not in text
+    assert "\\*\\*FREE\\*\\*" in embed["title"]
+    assert "\\[x\\]\\(https://evil.test\\)" in embed["title"]
+    assert "\\`code\\`" in embed["title"]
+    assert "@\u200beveryone" in embed["title"]
+    assert "@\u200bhere" in {f["name"]: f["value"] for f in embed["fields"]}["Reward"]
+    # Markdown link syntax is neutralized (escaped), not an active/clickable markdown link.
+    assert "](https://evil.test)" not in embed["title"]
+    assert "<\u200b@123\\>" in embed["title"]
+    assert "<\u200b@&456\\>" in {f["name"]: f["value"] for f in embed["fields"]}["Reward"]
+    assert "<\u200b@!789\\>" in {f["name"]: f["value"] for f in embed["fields"]}["Reward"]
+    assert "<\u200b@999\\>" in {f["name"]: f["value"] for f in embed["fields"]}["Available In"]
+
+
+def test_malicious_or_malformed_mission_name_falls_back_safely():
+    mission = Mission("\n\t", "  \n\t  ", url="javascript:alert(1)")
+    embed = mission_embed(mission)
+
+    assert embed["title"] == "New mission"
+    assert "url" not in embed
+    fields = {field["name"]: field["value"] for field in embed["fields"]}
+    assert "Open Mission" not in fields
+
+
+def test_valid_mission_link_remains_functional_after_sanitization():
+    mission = Mission("123", "Normal Name", reward="100 Orbs", url="https://discord.com/quests/123")
+    embed = mission_embed(mission)
+    fields = {field["name"]: field["value"] for field in embed["fields"]}
+
+    assert embed["url"] == "https://discord.com/quests/123"
+    assert fields["Open Mission"] == "[View on Discord](https://discord.com/quests/123)"
+
+
+def test_long_reward_and_country_values_are_bounded():
+    mission = Mission(
+        "1",
+        "Long",
+        reward="R" * 5000,
+        countries=[f"Country {i} " + ("X" * 60) for i in range(120)],
+        availability="COUNTRY_RESTRICTED",
+        url="https://discord.com/quests/1",
+    )
+    embed = mission_embed(mission)
+    fields = {field["name"]: field["value"] for field in embed["fields"]}
+
+    assert len(fields["Reward"]) <= 1024
+    assert len(fields["Available In"]) <= 1024
+    total = (
+        len(embed["author"]["name"])
+        + len(embed["title"])
+        + len(embed["description"])
+        + len(embed["footer"]["text"])
+        + sum(len(f["name"]) + len(f["value"]) for f in embed["fields"])
+    )
+    assert total <= 6000
