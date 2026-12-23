@@ -15,7 +15,7 @@ Delivery: Discord webhook (disabled by default; explicit repository opt-in requi
 - Never announce expired, not-yet-started, or date-unverified campaigns.
 - Make one delivery attempt per mission ID. Existing IDs from legacy state are treated as seen; the old backlog is never replayed.
 - Revalidate start and expiry timestamps immediately before any send.
-- Mention only the configured @UV role (1580414828269543486) using an explicit allowed_mentions allowlist.
+- Mention only the configured @missions role (1585156663093239828) using an explicit allowed_mentions allowlist.
 - Make the mission title a direct link to https://discord.com/quests/<quest_id>.
 - Display country names only when valid country codes are supplied. INCLUDE and EXCLUDE markers are ignored. Unknown availability is omitted, never inferred to be global.
 - No update, expiration, completion, or periodic repost notifications.
