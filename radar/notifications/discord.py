@@ -82,7 +82,7 @@ def send_notification(
         log.error("Discord delivery blocked: webhook URL is not a valid Discord webhook URL")
         return False
     if not role_id.isdigit():
-        log.error("Notifications enabled but UV role ID is invalid")
+        log.error("Notifications enabled but missions role ID is invalid")
         return False
 
     payload = {
