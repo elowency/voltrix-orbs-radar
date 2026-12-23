@@ -51,18 +51,34 @@ def test_429_retry_respects_retry_after(monkeypatch):
     assert sleeps == [1.5]
 
 
-def test_network_error_is_not_retried_to_avoid_duplicate(monkeypatch):
+def test_network_error_is_not_retried_and_secret_is_not_logged(monkeypatch, caplog):
     calls = []
 
     def fail(*args, **kwargs):
         calls.append(1)
-        raise requests.Timeout("ambiguous timeout")
+        raise requests.Timeout(f"ambiguous timeout for {WEBHOOK}")
 
     monkeypatch.setattr(discord.requests, "post", fail)
     mission = Mission("123", "Quest", url="https://discord.com/quests/123")
     assert not discord.send_notification(WEBHOOK, mission, "123")
     assert len(calls) == 1
+    assert "test_token" not in caplog.text
+    assert "123456789012345678" not in caplog.text
+    assert "Timeout" in caplog.text
 
+
+def test_http_error_does_not_log_response_body(monkeypatch, caplog):
+    response = SimpleNamespace(
+        status_code=400,
+        text=f"bad request; leaked value {WEBHOOK}",
+        headers={},
+    )
+    monkeypatch.setattr(discord.requests, "post", lambda *a, **k: response)
+    mission = Mission("123", "Quest", url="https://discord.com/quests/123")
+    assert not discord.send_notification(WEBHOOK, mission, "123")
+    assert "test_token" not in caplog.text
+    assert "bad request" not in caplog.text
+    assert "HTTP 400" in caplog.text
 
 
 def test_webhook_validation_reason_is_specific_and_never_echoes_secret():
