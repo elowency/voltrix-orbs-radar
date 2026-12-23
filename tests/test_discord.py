@@ -19,9 +19,9 @@ def test_role_ping_is_allowlisted(monkeypatch):
 
     monkeypatch.setattr(discord.requests, "post", fake_post)
     mission = Mission("123", "Quest", url="https://discord.com/quests/123")
-    assert discord.send_notification(WEBHOOK, mission, "1580414828269543486")
-    assert "<@&1580414828269543486>" in captured["json"]["content"]
-    assert captured["json"]["allowed_mentions"] == {"parse": [], "roles": ["1580414828269543486"]}
+    assert discord.send_notification(WEBHOOK, mission, "1585156663093239828")
+    assert "<@&1585156663093239828>" in captured["json"]["content"]
+    assert captured["json"]["allowed_mentions"] == {"parse": [], "roles": ["1585156663093239828"]}
     assert "A NEW MISSION HAS EMERGED" in captured["json"]["content"]
     assert captured["allow_redirects"] is False
 

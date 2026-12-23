@@ -55,7 +55,7 @@ def process_cycle(
         if not is_valid_discord_webhook_url(webhook_url):
             raise ValueError("Notifications are enabled, but DISCORD_WEBHOOK_URL is not a valid Discord webhook URL")
         if not str(role_id).strip().isdigit():
-            raise ValueError("Notifications are enabled, but RADAR_UV_ROLE_ID is invalid")
+            raise ValueError("Notifications are enabled, but RADAR_MISSIONS_ROLE_ID is invalid")
 
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     sender = sender or send_notification
@@ -189,8 +189,8 @@ def main() -> int:
             reason = discord_webhook_validation_reason(settings.webhook_url)
             log.error("Delivery blocked: Discord webhook validation failed (%s)", reason)
             return 2
-        if not settings.uv_role_id.isdigit():
-            log.error("Delivery blocked: RADAR_UV_ROLE_ID must contain only digits")
+        if not settings.missions_role_id.isdigit():
+            log.error("Delivery blocked: RADAR_MISSIONS_ROLE_ID must contain only digits")
             return 2
 
     state = load_state(settings.state_path)
@@ -209,7 +209,7 @@ def main() -> int:
         settings.state_path,
         notifications_enabled=settings.notifications_enabled,
         webhook_url=settings.webhook_url,
-        role_id=settings.uv_role_id,
+        role_id=settings.missions_role_id,
         max_notifications_per_run=settings.max_notifications_per_run,
     )
     return 0

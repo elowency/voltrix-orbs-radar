@@ -59,7 +59,7 @@ jobs:
         env:
           RADAR_NOTIFICATIONS_ENABLED: ${{ vars.RADAR_NOTIFICATIONS_ENABLED == 'true' }}
           DISCORD_WEBHOOK_URL: ${{ vars.RADAR_NOTIFICATIONS_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
-          RADAR_UV_ROLE_ID: "1580414828269543486"
+          RADAR_MISSIONS_ROLE_ID: "1585156663093239828"
           RADAR_MAX_NOTIFICATIONS_PER_RUN: ${{ vars.RADAR_MAX_NOTIFICATIONS_PER_RUN || '5' }}
           RADAR_STATE_PATH: data/state.json
         run: python -m radar
