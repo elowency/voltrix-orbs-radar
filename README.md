@@ -17,7 +17,7 @@ Delivery: Discord webhook (disabled by default; explicit repository opt-in requi
 - Revalidate start and expiry timestamps immediately before any send.
 - Mention only the configured @missions role (1585156663093239828) using an explicit allowed_mentions allowlist.
 - Make the mission title a direct link to https://discord.com/quests/<quest_id>.
-- Display country names only when valid country codes are supplied. INCLUDE and EXCLUDE markers are ignored. Unknown availability is omitted, never inferred to be global.
+- Display eligible countries only when valid ISO alpha-2 country codes are supplied, with country flags where codes are available. INCLUDE and EXCLUDE markers are ignored.\n- Keep campaign country of origin separate from eligible countries. Origin is shown as unknown unless an explicit source field identifies it.\n- Mission embeds use the VOLTRIX Mission Intelligence layout, including availability, campaign/application metadata, schedule, objectives, rewards, feature flags, quest reference, and direct access link when available. Missing metadata is never fabricated.
 - No update, expiration, completion, or periodic repost notifications.
 - Limit delivery to at most five missions per run by default; the limit can be configured from 1 to 20.
 
