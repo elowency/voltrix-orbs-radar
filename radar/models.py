@@ -137,12 +137,7 @@ class Mission:
         availability = "GLOBAL" if is_global else ("COUNTRY_RESTRICTED" if countries else "UNKNOWN")
         age_gate = region_data.get("show_age_gate")
 
-        origin_value = (
-            config.get("country_of_origin")
-            or config.get("origin_country")
-            or config.get("country_code")
-            or application.get("country_code")
-        )
+        origin_value = config.get("country_of_origin") or config.get("origin_country")
         feature_values = config.get("features") or config.get("feature_flags") or []
         if isinstance(feature_values, dict):
             feature_values = list(feature_values.keys())
