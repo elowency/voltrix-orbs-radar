@@ -161,7 +161,7 @@ def mission_embed(mission: Mission) -> dict:
             schedule += f"\nRemaining: {_discord_date(mission.expires_at, 'R')}"
         fields.append({"name": "🕒  MISSION WINDOW", "value": schedule, "inline": True})
 
-    tasks = list(dict.fromkeys(getattr(mission, "task_details", []) or [p.strip() for p in mission.mission_type.split(",") if p.strip()]))
+    tasks = list(dict.fromkeys(getattr(mission, "task_details", []) or [p.strip() for p in mission.mission_type.split(",") if p.strip() and p.strip().casefold() not in {"unknown", "discord quest"}]))
     if tasks:
         task_lines = [f"• {_sanitize_text(_task_label(task), limit=180)}" for task in tasks[:12]]
         if len(tasks) > 12:
