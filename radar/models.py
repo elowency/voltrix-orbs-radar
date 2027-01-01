@@ -29,6 +29,24 @@ def _country_codes(values: Any) -> list[str]:
     return [labels[code] for code in sorted(labels)]
 
 
+def _explicit_country(value: Any) -> str:
+    """Resolve only an explicit country value, never infer origin from availability."""
+    if isinstance(value, dict):
+        value = value.get("country_code") or value.get("code") or value.get("country") or value.get("name")
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    code = raw.upper()
+    if re.fullmatch(r"[A-Z]{2}", code):
+        country = pycountry.countries.get(alpha_2=code)
+        return country.name if country else ""
+    try:
+        country = pycountry.countries.lookup(raw)
+        return country.name
+    except LookupError:
+        return ""
+
+
 @dataclass
 class Mission:
     mission_id: str
@@ -44,6 +62,13 @@ class Mission:
     source: str = "discordquest.com"
     verified: bool = False
     raw: dict[str, Any] = field(default_factory=dict)
+    application_name: str = ""
+    application_id: str = ""
+    country_codes: list[str] = field(default_factory=list)
+    origin_country: str = ""
+    task_details: list[str] = field(default_factory=list)
+    reward_sku_ids: list[str] = field(default_factory=list)
+    feature_flags: list[str] = field(default_factory=list)
 
     @classmethod
     def from_api(cls, quest: dict[str, Any], regions: dict[str, Any]) -> "Mission | None":
@@ -66,7 +91,18 @@ class Mission:
         if not isinstance(region_data, dict):
             region_data = {}
         is_global = region_data.get("is_global") is True
-        countries = _country_codes(region_data.get("regions", []))
+        raw_regions = region_data.get("regions", [])
+        countries = _country_codes(raw_regions)
+        country_codes = []
+        if isinstance(raw_regions, (list, tuple, set)):
+            for item in raw_regions:
+                candidates = (item.get("country_code"), item.get("code"), item.get("country"), item.get("id")) if isinstance(item, dict) else (item,)
+                for candidate in candidates:
+                    code = str(candidate or "").strip().upper()
+                    if re.fullmatch(r"[A-Z]{2}", code) and pycountry.countries.get(alpha_2=code):
+                        country_codes.append(code)
+                        break
+        country_codes = sorted(set(country_codes))
 
         tasks_cfg = config.get("task_config_v2") or config.get("task_config") or {}
         tasks = tasks_cfg.get("tasks", []) if isinstance(tasks_cfg, dict) else []
@@ -79,9 +115,11 @@ class Mission:
                         task_types.append(str(task_type))
         elif isinstance(tasks, dict):
             task_types.extend(str(key) for key in tasks.keys())
-        mission_type = ", ".join(sorted(set(task_types))) or "Discord Quest"
+        task_types = sorted(set(task_types))
+        mission_type = ", ".join(task_types) or "Discord Quest"
 
         reward_parts: list[str] = []
+        reward_sku_ids: list[str] = []
         rewards_cfg = config.get("rewards_config") or {}
         rewards = rewards_cfg.get("rewards", []) if isinstance(rewards_cfg, dict) else []
         if isinstance(rewards, list):
@@ -92,10 +130,24 @@ class Mission:
                     reward_parts.append(f'{reward["orb_quantity"]} Orbs')
                 elif isinstance(reward.get("messages"), dict) and reward["messages"].get("name"):
                     reward_parts.append(str(reward["messages"]["name"]))
-
+                sku = reward.get("sku_id") or reward.get("sku") or reward.get("skuId")
+                if sku is not None:
+                    reward_sku_ids.append(str(sku))
         reward = ", ".join(dict.fromkeys(reward_parts)) or "Not specified"
         availability = "GLOBAL" if is_global else ("COUNTRY_RESTRICTED" if countries else "UNKNOWN")
         age_gate = region_data.get("show_age_gate")
+
+        origin_value = (
+            config.get("country_of_origin")
+            or config.get("origin_country")
+            or config.get("country_code")
+            or application.get("country_code")
+        )
+        feature_values = config.get("features") or config.get("feature_flags") or []
+        if isinstance(feature_values, dict):
+            feature_values = list(feature_values.keys())
+        feature_flags = [str(item) for item in feature_values if isinstance(item, (str, int))] if isinstance(feature_values, (list, tuple, set)) else []
+
         return cls(
             mission_id=quest_id,
             name=name,
@@ -110,4 +162,11 @@ class Mission:
             source="discordquest.com",
             verified=bool(is_global or countries),
             raw=quest,
+            application_name=str(application.get("name") or ""),
+            application_id=str(application.get("id") or config.get("application_id") or ""),
+            country_codes=country_codes,
+            origin_country=_explicit_country(origin_value),
+            task_details=task_types,
+            reward_sku_ids=sorted(set(reward_sku_ids)),
+            feature_flags=feature_flags,
         )
